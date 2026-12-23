@@ -155,3 +155,8 @@ coverage/
 *.swp
 *.swo
 *~
+
+# Estado local del despliegue
+deploy/production/.env
+deploy/state/
+__pycache__/
