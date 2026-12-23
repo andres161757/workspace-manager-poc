@@ -1,0 +1,255 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Permisos minimos; cada job pide lo suyo
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+jobs:
+  # ---------- 1. Que ha cambiado ----------
+  changes:
+    name: Detectar cambios
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.affected.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - id: affected
+        run: |
+          services=$(python3 tools/ci/affected.py "$BASE")
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Servicios afectados"
+            echo "\`$services\`"
+            git diff --stat "$BASE...HEAD" | tail -1
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Pruebas de las herramientas
+        run: python3 -m unittest discover -s tools/tests -v
+
+  # ---------- 2. Por servicio, cada uno en su maquina ----------
+  unit:
+    name: Unitarias (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { service: "${{ fromJSON(needs.changes.outputs.services) }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: services/${{ matrix.service }}/**/packages.lock.json
+      - run: >
+          dotnet test services/${{ matrix.service }}/tests/Unit -p:RestoreLockedMode=true
+          --collect "XPlat Code Coverage" --results-directory results --logger "console;verbosity=normal"
+      - name: Cobertura
+        run: |
+          set -o pipefail
+          mkdir -p report
+          python3 tools/ci/coverage.py ${{ matrix.service }} results | tee "report/2-coverage-${{ matrix.service }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "report-unit-${{ matrix.service }}", path: report }
+
+  integration:
+    name: Integración (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { service: "${{ fromJSON(needs.changes.outputs.services) }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: services/${{ matrix.service }}/**/packages.lock.json
+      - name: SQL Server desechable
+        if: matrix.service != 'gateway'
+        run: |
+          password="Ci$(openssl rand -hex 12)!"
+          echo "::add-mask::$password"
+          docker run -d --name sql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" \
+            mcr.microsoft.com/mssql/server:2022-latest
+          echo "TEST_SQL=Server=localhost;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+          timeout 90 bash -c 'until docker logs sql 2>&1 | grep -q "ready for client connections"; do sleep 1; done'
+      - run: >
+          dotnet test services/${{ matrix.service }}/tests/Integration -p:RestoreLockedMode=true
+          --logger "console;verbosity=normal"
+
+  quality:
+    name: Calidad (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { service: "${{ fromJSON(needs.changes.outputs.services) }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: services/${{ matrix.service }}/**/packages.lock.json
+      - name: Formato
+        run: |
+          project=$(ls services/${{ matrix.service }}/src/*.csproj)
+          dotnet format whitespace "$project" --verify-no-changes
+      - name: Clean code
+        run: |
+          set -o pipefail
+          mkdir -p report
+          dotnet build services/${{ matrix.service }}/src --no-incremental > build.log || { cat build.log; exit 1; }
+          python3 tools/ci/quality.py ${{ matrix.service }} build.log | tee "report/3-quality-${{ matrix.service }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "report-quality-${{ matrix.service }}", path: report }
+
+  sbom:
+    name: SBOM y vulnerabilidades (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { service: "${{ fromJSON(needs.changes.outputs.services) }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: SBOM antes y despues
+        run: |
+          mkdir -p sbom report
+          git worktree add -q ../base "$BASE"
+          mkdir -p "../base/services/${{ matrix.service }}/src"
+          syft() { docker run --rm -v "$1:/src:ro" anchore/syft:v1.58.0 scan "dir:/src/services/${{ matrix.service }}/src" -q -o cyclonedx-json; }
+          syft "$PWD" > sbom/${{ matrix.service }}.cdx.json
+          syft "$(realpath ../base)" > base.cdx.json
+          python3 tools/ci/sbom_diff.py ${{ matrix.service }} base.cdx.json sbom/${{ matrix.service }}.cdx.json \
+            | tee "report/4-sbom-${{ matrix.service }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "sbom-${{ matrix.service }}", path: sbom }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "report-sbom-${{ matrix.service }}", path: report }
+      - name: Vulnerabilidades conocidas (bloquea en alta o critica)
+        run: docker run --rm -i anchore/grype:v0.124.0 --fail-on high < sbom/${{ matrix.service }}.cdx.json
+
+  image:
+    name: Imagen (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { service: "${{ fromJSON(needs.changes.outputs.services) }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -f services/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:pr .
+
+  # ---------- 3. De todo el repositorio ----------
+  secrets:
+    name: Secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: gitleaks sobre todo el historial
+        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner --verbose .
+
+  sast:
+    name: SAST (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix: { language: [csharp, javascript-typescript, actions] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with: { category: "${{ matrix.language }}" }
+
+  dependencies:
+    name: Revisión de dependencias
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: GPL-2.0-only, GPL-3.0-only, AGPL-3.0-only
+
+  churn:
+    name: Code churn
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - run: |
+          mkdir -p report
+          python3 tools/ci/churn.py "$BASE" | tee report/1-churn.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: report-churn, path: report }
+
+  # ---------- 4. Informe y puerta de calidad ----------
+  report:
+    name: Informe en el PR
+    if: always() && github.event_name == 'pull_request'
+    needs: [unit, quality, sbom, churn]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: report-*, merge-multiple: true, path: report }
+      - run: |
+          { echo "<!-- informe-ci -->"; cat report/*.md; } > body.md
+          api="repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/comments"
+          id=$(gh api "$api" --paginate -q '.[] | select(.body | startswith("<!-- informe-ci -->")) | .id' | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
+          else
+            gh api "$api" -F body=@body.md --silent
+          fi
+
+  # Unico check obligatorio en main: vale aunque la matriz cambie de tamaño
+  gate:
+    name: ci-ok
+    if: always()
+    needs: [changes, unit, integration, quality, sbom, image, secrets, sast, dependencies, churn]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
