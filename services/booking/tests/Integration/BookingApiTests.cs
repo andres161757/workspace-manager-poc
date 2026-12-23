@@ -57,5 +57,8 @@ public class BookingApiTests(ServiceFactory<Program, BookingDbContext> factory)
         var read = await client.GetFromJsonAsync<ApiResponse<BookingResponse>>($"/api/bookings/{id}");
         Assert.Equal("Central", read!.Data!.BuildingName);
         Assert.Equal("A-01", read.Data.DeskNumber);
+
+        var metrics = await anonymous.GetStringAsync("/metrics");
+        Assert.Contains("http_requests_received_total{code=\"200\",method=\"POST\",controller=\"Bookings\"", metrics);
     }
 }
