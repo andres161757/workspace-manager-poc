@@ -1,0 +1,39 @@
+name: Desplegar una versión publicada
+
+# Rollback o redespliegue: no compila nada, reutiliza la imagen ya publicada
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        type: choice
+        options: [audit, booking, gateway, identity, space]
+        required: true
+      version:
+        description: Version ya publicada, por ejemplo 1.0.0
+        required: true
+      kind:
+        type: choice
+        options: [rollback, redeploy]
+        required: true
+
+permissions:
+  contents: read
+  deployments: write
+
+run-name: ${{ inputs.kind }} ${{ inputs.service }} ${{ inputs.version }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SERVICE: ${{ inputs.service }}
+      VERSION: ${{ inputs.version }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - run: |
+          gh release view "$SERVICE-v$VERSION" -R "$GITHUB_REPOSITORY" > /dev/null
+          jq -n '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "production", auto_merge: false,
+            required_contexts: [], description: "\(env.KIND) \(env.SERVICE) \(env.VERSION)",
+            payload: {service: env.SERVICE, version: env.VERSION, kind: env.KIND, prs: []}}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - -q '"Despliegue \(.id) solicitado"' >> "$GITHUB_STEP_SUMMARY"
