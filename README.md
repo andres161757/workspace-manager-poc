@@ -17,6 +17,8 @@ POC de la práctica final de GPI-II. Parte de [famel/WorkSpaceManager](https://g
 - Un servicio no referencia a otro servicio; solo a `libs/`.
 - Cada servicio tiene su versión y su tag: `booking-v1.2.0`.
 - Todo cambio nace de un issue: rama `N-descripcion`, commit `[#N] - Descripción`.
+- Todo PR lleva una sola etiqueta de versión: `semver:major`, `semver:minor`, `semver:patch` o `release:none`.
+- Los límites de `quality.json` no se relajan: los avisos solo bajan y la cobertura mínima solo sube.
 - Las contraseñas llegan por variables de entorno, nunca en `appsettings.json`.
 
 ## Entorno
