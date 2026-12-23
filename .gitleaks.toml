@@ -1,0 +1,12 @@
+title = "Reglas de secretos"
+
+[extend]
+useDefault = true
+
+# Las reglas por defecto no ven contraseñas dentro de cadenas de conexión
+[[rules]]
+id = "connection-string-password"
+description = "Contraseña en cadena de conexión"
+regex = '''(?i)(?:password|pwd)\s*=\s*([^;"'\s${}<]{6,})\s*;'''
+secretGroup = 1
+keywords = ["password", "pwd"]
