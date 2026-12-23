@@ -1,0 +1,48 @@
+# Entorno de produccion. Las versiones las escribe el agente en deploy/state/versions.env
+name: wsm-prod
+
+x-service: &service
+  restart: on-failure
+  environment: &env
+    ConnectionStrings__DefaultConnection: Server=db;Database=WorkSpaceManager;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True
+    JWT__Secret: ${JWT_SECRET}
+
+services:
+  db:
+    # En ARM no hay imagen de SQL Server 2022; en un servidor x86: MSSQL_IMAGE=mcr.microsoft.com/mssql/server:2022-latest
+    image: ${MSSQL_IMAGE:-mcr.microsoft.com/azure-sql-edge:latest}
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: '1'
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_MEMORY_LIMIT_MB: '1500'
+    volumes: [db:/var/opt/mssql]
+
+  booking:
+    <<: *service
+    image: ghcr.io/andres161757/workspace-manager-poc/booking:${BOOKING_VERSION:-none}
+    networks: { default: { aliases: [booking-service] } }
+  space:
+    <<: *service
+    image: ghcr.io/andres161757/workspace-manager-poc/space:${SPACE_VERSION:-none}
+    networks: { default: { aliases: [space-service] } }
+  identity:
+    <<: *service
+    image: ghcr.io/andres161757/workspace-manager-poc/identity:${IDENTITY_VERSION:-none}
+    networks: { default: { aliases: [identity-service] } }
+  audit:
+    <<: *service
+    image: ghcr.io/andres161757/workspace-manager-poc/audit:${AUDIT_VERSION:-none}
+    networks: { default: { aliases: [audit-service] } }
+  gateway:
+    <<: *service
+    image: ghcr.io/andres161757/workspace-manager-poc/gateway:${GATEWAY_VERSION:-none}
+    ports: ['127.0.0.1:8080:80']
+    networks: { default: { aliases: [gateway-service] } }
+
+volumes:
+  db:
+
+networks:
+  default:
+    name: wsm

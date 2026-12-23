@@ -1,0 +1,92 @@
+name: Release
+
+# Desde CI (main en verde) publica y despliega. A mano genera una version candidata de cualquier rama.
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Servicio del que sacar una version candidata (rc)
+        type: choice
+        options: [audit, booking, gateway, identity, space]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Calcular versiones
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      releases: ${{ steps.plan.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC: ${{ inputs.service }}
+        run: |
+          releases=$(python3 tools/release/plan.py ${RC:+--rc "$RC"})
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          echo "$releases" | jq -r '"| Servicio | Anterior | Nueva | PR |\n|---|---|---|---|", (.[] | "| \(.service) | \(.previous) | \(.version) | \(.prs | map("#\(.)") | join(" ")) |")' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publicar ${{ matrix.service }} ${{ matrix.version }}
+    needs: plan
+    if: needs.plan.outputs.releases != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      deployments: write
+    strategy:
+      fail-fast: false
+      matrix: { include: "${{ fromJSON(needs.plan.outputs.releases) }}" }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SERVICE: ${{ matrix.service }}
+      VERSION: ${{ matrix.version }}
+      PRS: ${{ toJSON(matrix.prs) }}
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ matrix.version }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ matrix.version }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: SBOM de la imagen
+        run: |
+          docker run --rm -v "$HOME/.docker/config.json:/config.json:ro" -e DOCKER_CONFIG=/ \
+            anchore/syft:v1.58.0 scan "registry:$IMAGE:$VERSION" -q -o cyclonedx-json > "$SERVICE-$VERSION.cdx.json"
+      - name: Tag y release
+        run: |
+          notes=$(jq -rn --argjson prs "$PRS" '"Cambios: " + ($prs | map("#\(.)") | join(", "))')
+          gh release create "$SERVICE-v$VERSION" "$SERVICE-$VERSION.cdx.json" --target "$GITHUB_SHA" \
+            --title "$SERVICE $VERSION" --notes "$notes" $([[ $VERSION == *-rc.* ]] && echo --prerelease)
+      - name: Pedir el despliegue a produccion
+        if: github.ref == 'refs/heads/main' && !contains(matrix.version, '-rc.')
+        run: |
+          jq -n --argjson prs "$PRS" '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "production",
+            auto_merge: false, required_contexts: [], description: "\(env.SERVICE) \(env.VERSION)",
+            payload: {service: env.SERVICE, version: env.VERSION, kind: "release", prs: $prs}}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - -q '"Despliegue \(.id) solicitado"' >> "$GITHUB_STEP_SUMMARY"

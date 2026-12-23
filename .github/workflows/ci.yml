@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: 'true'
@@ -253,3 +253,15 @@ jobs:
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"'
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+
+  # ---------- 5. En main y en verde: publicar lo que haya cambiado ----------
+  release:
+    name: Release
+    if: ${{ !cancelled() && needs.gate.result == 'success' && github.event_name == 'push' }}
+    needs: gate
+    permissions:
+      contents: write
+      packages: write
+      deployments: write
+      pull-requests: read
+    uses: ./.github/workflows/release.yml

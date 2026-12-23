@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = sorted(p.name for p in (ROOT / "services").iterdir() if (p / "Dockerfile").exists())
-EVERYTHING = ("Directory.Build.props", ".editorconfig", ".dockerignore")
-PIPELINE = (".github/workflows/ci.yml", "tools/ci/")
+EVERYTHING = ("Directory.Build.props",)
+PIPELINE = (".github/workflows/ci.yml", "tools/ci/", ".editorconfig", ".dockerignore")
 
 
 def references(csproj: Path, seen=None) -> set[str]:

@@ -18,3 +18,14 @@ POC de la práctica final de GPI-II. Parte de [famel/WorkSpaceManager](https://g
 - Cada servicio tiene su versión y su tag: `booking-v1.2.0`.
 - Todo cambio nace de un issue: rama `N-descripcion`, commit `[#N] - Descripción`.
 - Las contraseñas llegan por variables de entorno, nunca en `appsettings.json`.
+
+## Entorno
+
+```bash
+gh auth login      # el agente necesita leer despliegues e imágenes
+deploy/up.sh       # base de datos, agente, alertas y paneles
+```
+
+Gateway en `localhost:8080`, Grafana en `localhost:3000` y Prometheus en `localhost:9090`.
+
+Al fusionar un PR en `main`, el pipeline publica solo los servicios afectados y pide su despliegue; el agente lo aplica. Para volver atrás: *Actions > Desplegar una versión publicada*. Informe DORA: `GH_TOKEN=$(gh auth token) python3 platform/ops/dora.py`.
