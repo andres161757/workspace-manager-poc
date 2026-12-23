@@ -1,0 +1,12 @@
+# En la POC solo hay una persona; con equipos, cada linea apuntaria a uno distinto.
+/services/booking/   @andres161757
+/services/space/     @andres161757
+/services/identity/  @andres161757
+/services/audit/     @andres161757
+/services/gateway/   @andres161757
+/apps/               @andres161757
+/libs/               @andres161757
+/platform/ @andres161757
+/deploy/ @andres161757
+/tools/ @andres161757
+/.github/ @andres161757

@@ -1,0 +1,8 @@
+<Project>
+  <!-- Solo reglas comunes. Las versiones de los paquetes las decide cada servicio en su csproj. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <AnalysisLevel>8.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>
