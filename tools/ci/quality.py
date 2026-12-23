@@ -10,7 +10,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-WARNING = re.compile(r"/(services/[^(]+)\((\d+),(\d+)\): warning (\w+): (.*?) \[")
+WARNING = re.compile(r"/(services/[^(\n]+)\((\d+),(\d+)\): warning (\w+): (.*) \[")
 
 
 def main(service, log, update=False):
