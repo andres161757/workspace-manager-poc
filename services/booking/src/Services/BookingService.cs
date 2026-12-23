@@ -522,14 +522,15 @@ public class BookingService : IBookingService
     {
         try
         {
-            var cutoffTime = DateTime.UtcNow.AddHours(-2);
-            var today = DateTime.UtcNow.Date;
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var limit = now.TimeOfDay - TimeSpan.FromHours(2);
 
             var noShowBookings = await _context.Bookings
                 .Where(b => b.BookingDate.Date == today &&
                            b.Status == BookingStatus.Confirmed &&
                            b.CheckInTime == null &&
-                           DateTime.UtcNow.TimeOfDay > b.StartTime.Add(TimeSpan.FromHours(2)))
+                           b.StartTime < limit)
                 .ToListAsync();
 
             foreach (var booking in noShowBookings)
