@@ -41,7 +41,7 @@ def affected(files: list[str], runtime: bool = False) -> list[str]:
         libs = libs_of(service, runtime)
         own = f"services/{service}/"
         for f in files:
-            if f.startswith(own) and not (runtime and f.startswith(own + "tests/")):
+            if f.startswith((own + "src/", own + "Dockerfile") if runtime else own):
                 result.add(service)
             elif f.startswith("libs/") and f.split("/")[1] in libs:
                 result.add(service)

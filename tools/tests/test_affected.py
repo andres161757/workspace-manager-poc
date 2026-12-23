@@ -18,6 +18,10 @@ class AffectedTests(unittest.TestCase):
         self.assertIn("booking", affected.affected(files))
         self.assertEqual(affected.affected(files, runtime=True), [])
 
+    def test_el_presupuesto_de_calidad_no_publica_version(self):
+        self.assertEqual(affected.affected(["services/booking/quality.json"], runtime=True), [])
+        self.assertEqual(affected.affected(["services/booking/Dockerfile"], runtime=True), ["booking"])
+
     def test_la_documentacion_no_afecta(self):
         self.assertEqual(affected.affected(["README.md", "docs/x.md"]), [])
 
