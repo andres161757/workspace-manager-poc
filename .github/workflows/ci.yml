@@ -206,6 +206,26 @@ jobs:
           fail-on-severity: high
           deny-licenses: GPL-2.0-only, GPL-3.0-only, AGPL-3.0-only
 
+  rules:
+    name: Reglas del PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      # Las etiquetas se leen en el momento: al relanzar el trabajo se ven las nuevas
+      - name: Etiqueta de version y limites de calidad
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" -q '.labels[].name')
+          mapfile -t labels <<< "$labels"
+          python3 tools/ci/pr_rules.py "$BASE" "${labels[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   churn:
     name: Code churn
     runs-on: ubuntu-latest
@@ -245,7 +265,7 @@ jobs:
   gate:
     name: ci-ok
     if: always()
-    needs: [changes, unit, integration, quality, sbom, image, secrets, sast, dependencies, churn]
+    needs: [changes, unit, integration, quality, sbom, image, secrets, sast, dependencies, rules, churn]
     runs-on: ubuntu-latest
     steps:
       - env:
