@@ -4,12 +4,14 @@
 churn.py BASE [HEAD]  -> Markdown
 churn del cambio  = líneas añadidas + borradas
 retrabajo (30 d)  = líneas borradas / añadidas: cuánto de lo escrito se ha tirado o reescrito
+Mover un fichero no cuenta: solo las líneas que cambian al moverlo.
 """
 import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
 
+MOVED = re.compile(r"\{.* => (.*)\}")
 IGNORED = re.compile(r"(packages\.lock\.json|package-lock\.json|\.png|\.svg|\.sln)$|^docs/")
 
 
@@ -22,22 +24,30 @@ def area(path):
     return "/".join(parts[:2]) if parts[0] in ("services", "libs", "apps") else parts[0]
 
 
+def destination(path):
+    """Ruta final de un fichero movido: git escribe «{viejo => nuevo}/x» o «viejo => nuevo»."""
+    return MOVED.sub(r"\1", path).split(" => ")[-1].replace("//", "/")
+
+
 def numstat(*args):
     added, deleted, touched = Counter(), Counter(), defaultdict(int)
     for line in git(*args).splitlines():
         cols = line.split("\t")
-        if len(cols) != 3 or cols[0] == "-" or IGNORED.search(cols[2]):
+        if len(cols) != 3 or cols[0] == "-":
             continue
-        added[area(cols[2])] += int(cols[0])
-        deleted[area(cols[2])] += int(cols[1])
-        touched[cols[2]] += 1
+        path = destination(cols[2])
+        if IGNORED.search(path):
+            continue
+        added[area(path)] += int(cols[0])
+        deleted[area(path)] += int(cols[1])
+        touched[path] += 1
     return added, deleted, touched
 
 
 def main(base, head="HEAD"):
     add, rem, _ = numstat("diff", "--numstat", "-M", f"{base}...{head}")
     month_add, month_rem, touched = numstat(
-        "log", "--since=30.days", "--no-merges", "--no-renames", "--format=", "--numstat", head, "--", ".")
+        "log", "--since=30.days", "--no-merges", "-M", "--format=", "--numstat", head, "--", ".")
     total = sum(add.values()) + sum(rem.values())
     print(f"### Code churn\n\nEste cambio: **{total} líneas** (+{sum(add.values())} / -{sum(rem.values())})\n")
     print("| Zona | + | - | Churn | Retrabajo 30 días |\n|---|--:|--:|--:|--:|")
