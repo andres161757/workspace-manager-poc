@@ -43,8 +43,10 @@ def collect():
         match = META.search(issue["body"] or "")
         if match:
             meta = json.loads(match[1])
+            # El bot propone la causa por cercanía; manda la etiqueta, que se revisa al cerrar el incidente
+            confirmed = any(label["name"] == "change-failure" for label in issue["labels"])
             incidents.append({"number": issue["number"], "service": meta["service"],
-                              "deployment_id": meta["deployment_id"], "started": when(meta["started_at"]),
+                              "deployment_id": meta["deployment_id"] if confirmed else None, "started": when(meta["started_at"]),
                               "resolved": when(meta["resolved_at"]) if meta["resolved_at"] else None})
     commits = {pr: first_commit(pr) for d in deployments for pr in d["prs"]}
     return deployments, incidents, commits

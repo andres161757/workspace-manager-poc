@@ -42,7 +42,8 @@ def fire(service, started):
     meta = {"service": service, "started_at": started, "resolved_at": None,
             "deployment_id": release["id"] if release else None}
     text = (f"Posible causa: despliegue de **{cause['description']}**, menos de una hora antes. "
-            f"Volver atrás: *Actions > Desplegar una versión publicada*.") if cause else "Sin despliegues recientes."
+            f"Volver atrás: *Actions > Desplegar una versión publicada*. "
+            f"Si al analizarlo la causa es otra, quitar la etiqueta `change-failure`.") if cause else "Sin despliegues recientes."
     issue = github.api("issues", "POST", {
         "title": f"[INC] {service} no responde", "labels": ["incident", f"area:{service}"]
         + (["change-failure"] if release else []),

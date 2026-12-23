@@ -3,6 +3,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("GH_TOKEN", "-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "platform/ops"))
@@ -42,6 +43,16 @@ class DoraTests(unittest.TestCase):
     def test_mttr_ignora_incidentes_abiertos(self):
         self.assertEqual(self.m["mttr"], 2 * 3600)
         self.assertEqual(self.m["open_incidents"], 1)
+
+    def test_solo_culpa_al_despliegue_si_se_mantiene_la_etiqueta(self):
+        body = '<!-- incident {"service": "audit", "started_at": "2026-01-01T10:00:00Z", ' \
+               '"resolved_at": null, "deployment_id": 9} -->'
+        issues = [{"number": 1, "body": body, "labels": [{"name": "incident"}, {"name": "change-failure"}]},
+                  {"number": 2, "body": body, "labels": [{"name": "incident"}]}]
+        with mock.patch.object(dora.github, "deployments", return_value=[]), \
+                mock.patch.object(dora.github, "pages", return_value=issues):
+            _, incidents, _ = dora.collect()
+        self.assertEqual([i["deployment_id"] for i in incidents], [9, None])
 
     def test_sin_datos_no_inventa_ceros(self):
         empty = dora.compute([], [], {}, 30, NOW)
