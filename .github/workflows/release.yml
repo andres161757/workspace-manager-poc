@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RC: ${{ inputs.service }}
         run: |
-          releases=$(python3 tools/release/plan.py ${RC:+--rc "$RC"})
+          releases=$(python3 tools/versioning/plan.py ${RC:+--rc "$RC"})
           echo "releases=$releases" >> "$GITHUB_OUTPUT"
           echo "$releases" | jq -r '"| Servicio | Anterior | Nueva | PR |\n|---|---|---|---|", (.[] | "| \(.service) | \(.previous) | \(.version) | \(.prs | map("#\(.)") | join(" ")) |")' >> "$GITHUB_STEP_SUMMARY"
 
