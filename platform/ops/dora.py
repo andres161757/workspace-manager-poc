@@ -123,6 +123,7 @@ def serve(days):
                 except OSError as error:
                     print("GitHub no responde:", error, flush=True)
             self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
             self.end_headers()
             self.wfile.write(cache["text"].encode())
 
