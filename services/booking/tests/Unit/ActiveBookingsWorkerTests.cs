@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using WorkSpaceManager.BookingService.Data;
 using WorkSpaceManager.BookingService.Services;
 using WorkSpaceManager.Shared.Models;
@@ -25,9 +26,25 @@ public class ActiveBookingsWorkerTests
             await db.SaveChangesAsync();
         }
 
-        using var worker = new ActiveBookingsWorker(services.GetRequiredService<IServiceScopeFactory>());
-        await worker.UpdateAsync(CancellationToken.None);
+        using var worker = Create(services);
+        await worker.TryUpdateAsync(CancellationToken.None);
 
         Assert.Equal(1, ActiveBookingsWorker.ActiveBookings.Value);
     }
+
+    [Fact]
+    public async Task Un_fallo_de_la_base_de_datos_no_para_el_servicio()
+    {
+        await using var services = new ServiceCollection()
+            .AddScoped<BookingDbContext>(_ => throw new InvalidOperationException("Invalid object name 'Bookings'"))
+            .BuildServiceProvider();
+
+        using var worker = Create(services);
+        await worker.TryUpdateAsync(CancellationToken.None);
+
+        Assert.Equal(double.NaN, ActiveBookingsWorker.ActiveBookings.Value);
+    }
+
+    private static ActiveBookingsWorker Create(ServiceProvider services) =>
+        new(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<ActiveBookingsWorker>.Instance);
 }
