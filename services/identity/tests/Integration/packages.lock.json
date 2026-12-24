@@ -606,6 +606,11 @@
         "resolved": "6.0.0",
         "contentHash": "hqTM5628jSsQiv+HGpiq3WKBl2c8v1KZfby2J6Pr7pEPlK9waPdgEO6b8A/+/xn/yZ9ulv8HuqK71ONy2tg67A=="
       },
+      "Newtonsoft.Json": {
+        "type": "Transitive",
+        "resolved": "12.0.1",
+        "contentHash": "pBR3wCgYWZGiaZDYP+HHYnalVnPJlpP1q55qvVb+adrDHmFMDc1NAKio61xTwftK3Pw5h7TZJPJEEVMd6ty8rg=="
+      },
       "Serilog": {
         "type": "Transitive",
         "resolved": "3.1.1",
@@ -927,6 +932,7 @@
           "Microsoft.EntityFrameworkCore": "[8.0.34, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[8.0.34, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[8.0.34, )",
+          "Newtonsoft.Json": "[12.0.1, )",
           "Serilog.AspNetCore": "[8.0.3, )",
           "Swashbuckle.AspNetCore": "[6.5.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.25.0, )",
