@@ -109,6 +109,7 @@ builder.Services.AddCors(options =>
 // Application services
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddHostedService<NoShowWorker>();
+builder.Services.AddHostedService<ActiveBookingsWorker>();
 
 // Health checks
 builder.Services.AddHealthChecks()
