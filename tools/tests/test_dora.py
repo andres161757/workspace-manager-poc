@@ -46,13 +46,23 @@ class DoraTests(unittest.TestCase):
 
     def test_solo_culpa_al_despliegue_si_se_mantiene_la_etiqueta(self):
         body = '<!-- incident {"service": "audit", "started_at": "2026-01-01T10:00:00Z", ' \
-               '"resolved_at": null, "deployment_id": 9} -->'
+               '"resolved_at": null, "deployment_id": 9, "environment": "laboratorio"} -->'
         issues = [{"number": 1, "body": body, "labels": [{"name": "incident"}, {"name": "change-failure"}]},
                   {"number": 2, "body": body, "labels": [{"name": "incident"}]}]
         with mock.patch.object(dora.github, "deployments", return_value=[]), \
                 mock.patch.object(dora.github, "pages", return_value=issues):
             _, incidents, _ = dora.collect()
         self.assertEqual([i["deployment_id"] for i in incidents], [9, None])
+
+    def test_separa_los_incidentes_por_entorno(self):
+        meta = '{"service": "audit", "started_at": "2026-01-01T10:00:00Z", "resolved_at": null, "deployment_id": 9%s}'
+        issues = [{"number": n, "body": f"<!-- incident {meta % extra} -->", "labels": []}
+                  for n, extra in ((1, ""), (2, ', "environment": "laboratorio"'))]
+        for environment, expected in (("production", [1]), ("laboratorio", [2])):
+            with mock.patch.object(dora.github, "ENVIRONMENT", environment), \
+                    mock.patch.object(dora.github, "deployments", return_value=[]), \
+                    mock.patch.object(dora.github, "pages", return_value=issues):
+                self.assertEqual([i["number"] for i in dora.collect()[1]], expected)
 
     def test_sin_datos_no_inventa_ceros(self):
         empty = dora.compute([], [], {}, 30, NOW)

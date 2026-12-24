@@ -23,11 +23,14 @@ POC de la práctica final de GPI-II. Parte de [famel/WorkSpaceManager](https://g
 
 ## Entorno
 
+Los despliegues se hacen en el laboratorio virtual de la asignatura (entorno `laboratorio` en GitHub). Los anteriores, en contenedores en local, quedan en el entorno `production` y no cuentan en las métricas.
+
 ```bash
+export MSSQL_IMAGE=mcr.microsoft.com/mssql/server:2022-latest  # x86; en ARM no hace falta
 gh auth login      # el agente necesita leer despliegues e imágenes
 deploy/up.sh       # base de datos, agente, alertas y paneles
 ```
 
 Gateway en `localhost:8080`, Grafana en `localhost:3000` y Prometheus en `localhost:9090`.
 
-Al fusionar un PR en `main`, el pipeline publica solo los servicios afectados y pide su despliegue; el agente lo aplica. Para volver atrás: *Actions > Desplegar una versión publicada*. Informe DORA: `GH_TOKEN=$(gh auth token) python3 platform/ops/dora.py`.
+Al fusionar un PR en `main`, el pipeline publica solo los servicios afectados y pide su despliegue; el agente lo aplica. Para volver atrás: *Actions > Desplegar una versión publicada*. Informe DORA: `GH_TOKEN=$(gh auth token) python3 platform/ops/dora.py` (con `DEPLOY_ENVIRONMENT=production`, el de la fase en local).

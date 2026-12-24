@@ -43,6 +43,8 @@ def collect():
         match = META.search(issue["body"] or "")
         if match:
             meta = json.loads(match[1])
+            if meta.get("environment", "production") != github.ENVIRONMENT:
+                continue
             # El bot propone la causa por cercanía; manda la etiqueta, que se revisa al cerrar el incidente
             confirmed = any(label["name"] == "change-failure" for label in issue["labels"])
             incidents.append({"number": issue["number"], "service": meta["service"],
@@ -91,7 +93,7 @@ def human(seconds):
 
 def markdown(m):
     cfr = "sin datos" if m["change_failure_rate"] is None else f"{m['change_failure_rate']:.1%}"
-    lines = [f"## Métricas DORA (últimos {m['days']} días)", "", "| Métrica | Valor | Detalle |", "|---|---|---|",
+    lines = [f"## Métricas DORA: {github.ENVIRONMENT} (últimos {m['days']} días)", "", "| Métrica | Valor | Detalle |", "|---|---|---|",
              f"| Frecuencia de despliegue | {m['deployments']} ({m['deployments_per_week']:.1f} por semana) | "
              + ", ".join(f"{s}: {n}" for s, n in m["by_service"].items()) + " |",
              f"| Lead time for changes | {human(m['lead_time_median'])} (mediana) | "

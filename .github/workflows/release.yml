@@ -83,10 +83,10 @@ jobs:
           notes=$(jq -rn --argjson prs "$PRS" '"Cambios: " + ($prs | map("#\(.)") | join(", "))')
           gh release create "$SERVICE-v$VERSION" "$SERVICE-$VERSION.cdx.json" --target "$GITHUB_SHA" \
             --title "$SERVICE $VERSION" --notes "$notes" $([[ $VERSION == *-rc.* ]] && echo --prerelease)
-      - name: Pedir el despliegue a produccion
+      - name: Pedir el despliegue en el laboratorio
         if: github.ref == 'refs/heads/main' && !contains(matrix.version, '-rc.')
         run: |
-          jq -n --argjson prs "$PRS" '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "production",
+          jq -n --argjson prs "$PRS" '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "laboratorio",
             auto_merge: false, required_contexts: [], description: "\(env.SERVICE) \(env.VERSION)",
             payload: {service: env.SERVICE, version: env.VERSION, kind: "release", prs: $prs}}' \
             | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - -q '"Despliegue \(.id) solicitado"' >> "$GITHUB_STEP_SUMMARY"
