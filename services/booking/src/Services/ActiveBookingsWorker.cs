@@ -6,7 +6,7 @@ using WorkSpaceManager.Shared.Models;
 namespace WorkSpaceManager.BookingService.Services;
 
 /// <summary>Publica cada minuto cuántas reservas confirmadas hay para hoy.</summary>
-public class ActiveBookingsWorker(IServiceScopeFactory scopes) : BackgroundService
+public class ActiveBookingsWorker(IServiceScopeFactory scopes, ILogger<ActiveBookingsWorker> logger) : BackgroundService
 {
     public static readonly Gauge ActiveBookings =
         Metrics.CreateGauge("booking_active_today", "Reservas confirmadas para hoy");
@@ -16,11 +16,25 @@ public class ActiveBookingsWorker(IServiceScopeFactory scopes) : BackgroundServi
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await UpdateAsync(stoppingToken);
+            await TryUpdateAsync(stoppingToken);
         }
     }
 
-    public async Task UpdateAsync(CancellationToken cancellationToken)
+    /// <summary>Una métrica que no se puede calcular no debe parar el servicio: se registra y queda sin valor.</summary>
+    public async Task TryUpdateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await UpdateAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "No se pueden contar las reservas activas");
+            ActiveBookings.Set(double.NaN);
+        }
+    }
+
+    private async Task UpdateAsync(CancellationToken cancellationToken)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
