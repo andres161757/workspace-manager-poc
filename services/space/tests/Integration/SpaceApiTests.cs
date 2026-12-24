@@ -28,5 +28,8 @@ public class SpaceApiTests(ServiceFactory<Program, SpaceDbContext> factory)
         var read = await factory.CreateUserClient()
             .GetFromJsonAsync<ApiResponse<BuildingResponse>>($"/api/buildings/{building.Id}");
         Assert.Equal("Central", read!.Data!.Name);
+
+        var metrics = await anonymous.GetStringAsync("/metrics");
+        Assert.Contains("http_requests_received_total{code=\"200\",method=\"GET\",controller=\"Buildings\"", metrics);
     }
 }

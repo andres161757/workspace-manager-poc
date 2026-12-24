@@ -20,3 +20,5 @@ scrape_configs:
     static_configs: [{ targets: ['dora:9100'] }]
   - job_name: booking
     static_configs: [{ targets: ['booking-service:80'], labels: { service: booking } }]
+  - job_name: space
+    static_configs: [{ targets: ['space-service:80'], labels: { service: space } }]
