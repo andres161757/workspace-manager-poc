@@ -3,6 +3,6 @@ groups:
     rules:
       - alert: ServicioCaido
         expr: probe_success{job="health"} == 0
-        for: 20s # un despliegue normal corta unos segundos y no debe avisar
+        for: 60s # en el laboratorio un despliegue corta unos 30 segundos y no debe avisar
         labels: { severity: critical }
         annotations: { summary: '{{ $labels.service }} no responde en /health' }
