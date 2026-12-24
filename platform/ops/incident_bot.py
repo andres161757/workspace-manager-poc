@@ -8,6 +8,7 @@ import github
 
 META = re.compile(r"<!-- incident (\{.*?\}) -->")
 SUSPECT_WINDOW = timedelta(hours=1)
+opened = {}  # tickets abiertos por este proceso: GitHub tarda unos segundos en incluirlos en la lista
 
 
 def when(text):
@@ -27,6 +28,8 @@ def suspect(service, started):
 
 
 def open_incident(service):
+    if service in opened:
+        return opened[service]
     for issue in github.pages("issues?state=open&labels=incident"):
         match = META.search(issue["body"] or "")
         meta = json.loads(match[1]) if match else {}
@@ -50,12 +53,14 @@ def fire(service, started):
         + (["change-failure"] if release else []),
         "body": f"Alerta de Prometheus: `/health` de **{service}** falla en `{github.ENVIRONMENT}`.\n\nInicio: {started}\n\n{text}\n\n"
                 f"<!-- incident {json.dumps(meta)} -->"})
+    opened[service] = issue, meta
     print("abierto", issue["html_url"], flush=True)
 
 
 def resolve(service, ended):
     issue, meta = open_incident(service)
     if not issue:
+        print("sin ticket abierto para", service, flush=True)
         return
     meta["resolved_at"] = ended
     minutes = (when(ended) - when(meta["started_at"])).total_seconds() / 60
@@ -64,6 +69,7 @@ def resolve(service, ended):
     github.api(f"issues/{issue['number']}", "PATCH", {
         "state": "closed", "state_reason": "completed",
         "body": META.sub(lambda _: f"<!-- incident {json.dumps(meta)} -->", issue["body"])})
+    opened.pop(service, None)
     print("cerrado", issue["html_url"], flush=True)
 
 
