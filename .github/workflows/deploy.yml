@@ -33,7 +33,7 @@ jobs:
     steps:
       - run: |
           gh release view "$SERVICE-v$VERSION" -R "$GITHUB_REPOSITORY" > /dev/null
-          jq -n '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "production", auto_merge: false,
+          jq -n '{ref: "\(env.SERVICE)-v\(env.VERSION)", environment: "laboratorio", auto_merge: false,
             required_contexts: [], description: "\(env.KIND) \(env.SERVICE) \(env.VERSION)",
             payload: {service: env.SERVICE, version: env.VERSION, kind: env.KIND, prs: []}}' \
             | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - -q '"Despliegue \(.id) solicitado"' >> "$GITHUB_STEP_SUMMARY"

@@ -67,7 +67,7 @@ def deploy(deployment):
         if service not in [t["labels"]["service"] for t in monitored]:
             monitored.append({"targets": [f"http://{service}-service/health"], "labels": {"service": service}})
             TARGETS.write_text(json.dumps(monitored))
-        status(deployment, "success", f"{version} en producción")
+        status(deployment, "success", f"{version} en {github.ENVIRONMENT}")
     else:
         if previous:
             start(service, previous)

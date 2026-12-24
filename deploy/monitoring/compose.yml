@@ -7,6 +7,7 @@ x-ops: &ops
   environment:
     GH_TOKEN: ${GH_TOKEN:?exporta GH_TOKEN}
     GH_USER: ${GH_USER:-andres161757}
+    DEPLOY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:-laboratorio}
 
 services:
   agent:
@@ -15,6 +16,7 @@ services:
     environment:
       GH_TOKEN: ${GH_TOKEN}
       GH_USER: ${GH_USER:-andres161757}
+      DEPLOY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:-laboratorio}
       SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

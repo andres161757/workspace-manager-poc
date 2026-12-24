@@ -4,6 +4,8 @@ import os
 import urllib.request
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "andres161757/workspace-manager-poc")
+# Los despliegues e incidentes de antes del laboratorio son de "production" (contenedores en local)
+ENVIRONMENT = os.environ.get("DEPLOY_ENVIRONMENT") or "laboratorio"
 
 
 def api(path, method="GET", body=None):
@@ -27,7 +29,7 @@ def pages(path):
 
 
 def deployments():
-    return [d for d in pages("deployments?environment=production") if isinstance(d["payload"], dict)
+    return [d for d in pages(f"deployments?environment={ENVIRONMENT}") if isinstance(d["payload"], dict)
             and "service" in d["payload"]]
 
 

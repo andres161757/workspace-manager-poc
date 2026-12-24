@@ -29,8 +29,9 @@ def suspect(service, started):
 def open_incident(service):
     for issue in github.pages("issues?state=open&labels=incident"):
         match = META.search(issue["body"] or "")
-        if match and json.loads(match[1])["service"] == service:
-            return issue, json.loads(match[1])
+        meta = json.loads(match[1]) if match else {}
+        if meta.get("service") == service and meta.get("environment", "production") == github.ENVIRONMENT:
+            return issue, meta
     return None, None
 
 
@@ -39,7 +40,7 @@ def fire(service, started):
         return
     cause = suspect(service, when(started))
     release = cause if cause and cause["payload"]["kind"] == "release" else None
-    meta = {"service": service, "started_at": started, "resolved_at": None,
+    meta = {"service": service, "environment": github.ENVIRONMENT, "started_at": started, "resolved_at": None,
             "deployment_id": release["id"] if release else None}
     text = (f"Posible causa: despliegue de **{cause['description']}**, menos de una hora antes. "
             f"Volver atrás: *Actions > Desplegar una versión publicada*. "
@@ -47,7 +48,7 @@ def fire(service, started):
     issue = github.api("issues", "POST", {
         "title": f"[INC] {service} no responde", "labels": ["incident", f"area:{service}"]
         + (["change-failure"] if release else []),
-        "body": f"Alerta de Prometheus: `/health` de **{service}** falla.\n\nInicio: {started}\n\n{text}\n\n"
+        "body": f"Alerta de Prometheus: `/health` de **{service}** falla en `{github.ENVIRONMENT}`.\n\nInicio: {started}\n\n{text}\n\n"
                 f"<!-- incident {json.dumps(meta)} -->"})
     print("abierto", issue["html_url"], flush=True)
 
