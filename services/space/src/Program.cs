@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Prometheus;
 using WorkSpaceManager.SpaceManagementService.Data;
 using WorkSpaceManager.SpaceManagementService.Services;
 
@@ -133,6 +134,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+app.UseHttpMetrics();
 app.UseCors("AllowAll");
 
 app.UseAuthentication();
@@ -141,6 +143,9 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.MapHealthChecks("/health");
+
+// Solo accesible dentro de la red de contenedores: el gateway no publica esta ruta
+app.MapMetrics();
 
 // Database migration
 using (var scope = app.Services.CreateScope())
